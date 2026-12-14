@@ -1,0 +1,29 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build Release
+        run: msbuild S4ModApi\S4ModApi.vcxproj /m /p:Configuration=Release /p:Platform=Win32
+      - name: Build Debug
+        run: msbuild S4ModApi\S4ModApi.vcxproj /m /p:Configuration=Debug /p:Platform=Win32
+      - name: Publish binaries to branch ci-out
+        shell: bash
+        run: |
+          mkdir -p /tmp/out/Release /tmp/out/Debug
+          cp S4ModApi/Release/S4ModApi.dll /tmp/out/Release/ 2>/dev/null || find . -path '*Release*' -name S4ModApi.dll -exec cp {} /tmp/out/Release/ \;
+          cp S4ModApi/Debug/S4ModApi.dll /tmp/out/Debug/ 2>/dev/null || find . -path '*Debug*' -name S4ModApi.dll -exec cp {} /tmp/out/Debug/ \;
+          echo "${GITHUB_SHA}" > /tmp/out/SOURCE_COMMIT
+          ls -lR /tmp/out
+          cd /tmp/out
+          git init -q -b ci-out
+          git config user.name ci; git config user.email ci@localhost
+          git add -A; git commit -q -m "binaries of ${GITHUB_REF_NAME} ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" ci-out
